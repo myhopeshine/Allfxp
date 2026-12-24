@@ -1,0 +1,17 @@
+# Rust / Docker 编译产物与缓存（体积 > 13 GB）
+serum_org_rs/target/
+target/
+
+# 运行期本地配置、增量扫描缓存与日志
+serum-org-config.json
+serum-org-scan-cache.json
+打开目录日志.txt
+*-error.log
+*.log
+
+# 测试临时输出与系统文件
+test-artifacts/
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

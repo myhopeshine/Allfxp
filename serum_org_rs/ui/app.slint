@@ -1,0 +1,771 @@
+//! Serum 音色整理 —— Slint 界面定义
+//!
+//! 视觉硬要求（用户零容忍点）落地方式：
+//!   · 底色 #FFFFFF、文字 #000000 → 对比 21:1
+//!   · 微软雅黑：标题 28px 粗 / 表头 21px 粗 / 正文 19px / 状态条 23px 粗
+//!   · 全部字体、配色显式写死，不跟随系统深色模式
+//!   · 表格 5 列：类型 / 厂牌 / 包名 / 预设(右对齐) / 大小(右对齐)
+
+import { ListView } from "std-widgets.slint";
+
+// ============================================================ 主题常量
+export global Theme {
+    in-out property <length> body-px: 19px;
+    in-out property <length> row-h: 26px;
+    in-out property <length> brand-h: 24px;
+    out property <length> title-px: 28px;
+    out property <length> head-px: 21px;
+    out property <length> status-px: 23px;
+
+    out property <color> ink: #000000;
+    out property <color> paper: #ffffff;
+    out property <color> line: #bfbfbf;
+    out property <color> line-soft: #d8d8d8;
+    out property <color> accent: #2f6fd0;
+    out property <color> accent-soft: #e8f0fe;
+    out property <color> panel: #f4f4f4;
+
+    out property <length> col-kind: 80px;
+    out property <length> col-brand: 260px;
+    out property <length> col-count: 96px;
+    out property <length> col-size: 130px;
+    out property <length> row-pad-l: 6px;
+    out property <length> row-pad-r: 8px;
+}
+
+// ============================================================ 数据
+export struct PackRow {
+    kind: string,
+    brand: string,
+    pack: string,
+    count: string,
+    size: string,
+    dir: string,
+    sample: string,
+}
+
+export struct BrandItem {
+    name: string,
+    label: string,
+    checked: bool,
+}
+
+// ============================================================ 通用控件
+component FlatButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: 40px;
+    min-width: 40px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.line;
+    background: root.active ? #dce9fb : (ta.has-hover ? Theme.accent-soft : Theme.panel);
+    Text {
+        text: root.label;
+        width: parent.width;
+        height: parent.height;
+        color: Theme.ink;
+        font-family: "Microsoft YaHei";
+        font-size: Theme.body-px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> hint;
+    callback edited();
+
+    height: 34px;
+    background: Theme.paper;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: 3px;
+
+    Text {
+        x: 8px;
+        y: 0px;
+        width: parent.width - 16px;
+        height: parent.height;
+        text: root.hint;
+        color: #8a8a8a;
+        font-family: "Microsoft YaHei";
+        font-size: Theme.body-px;
+        vertical-alignment: center;
+        overflow: elide;
+        visible: root.text == "";
+    }
+    TextInput {
+        x: 8px;
+        y: 0px;
+        width: parent.width - 16px;
+        height: parent.height;
+        text <=> root.text;
+        single-line: true;
+        font-family: "Microsoft YaHei";
+        font-size: Theme.body-px;
+        color: Theme.ink;
+        vertical-alignment: center;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: #ffffff;
+        edited => { root.edited(); }
+    }
+}
+
+component CheckLine inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked: false;
+    callback toggled(bool);
+
+    height: 34px;
+    background: transparent;
+
+    Rectangle {
+        x: 2px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        border-width: 1px;
+        border-color: #6f6f6f;
+        border-radius: 2px;
+        background: Theme.paper;
+        Rectangle {
+            x: 3px;
+            y: 3px;
+            width: 8px;
+            height: 8px;
+            background: Theme.accent;
+            visible: root.checked;
+        }
+    }
+    Text {
+        x: 26px;
+        y: 0px;
+        width: parent.width - 26px;
+        height: parent.height;
+        text: root.label;
+        color: Theme.ink;
+        font-family: "Microsoft YaHei";
+        font-size: Theme.body-px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+// ============================================================ 表格行
+component PackRowView inherits Rectangle {
+    in property <PackRow> pkg;
+    in property <bool> selected: false;
+    callback picked;
+    callback opened;
+    callback right-pressed;
+
+    height: Theme.row-h;
+    background: root.selected ? #cfe2ff : (ta.has-hover ? Theme.accent-soft : Theme.paper);
+
+    HorizontalLayout {
+        padding-left: Theme.row-pad-l;
+        padding-right: Theme.row-pad-r;
+        spacing: 0px;
+        Text {
+            width: Theme.col-kind;
+            text: pkg.kind;
+            color: Theme.ink;
+            font-family: "Microsoft YaHei";
+            font-size: Theme.body-px;
+            vertical-alignment: center;
+        }
+        Text {
+            width: Theme.col-brand;
+            text: pkg.brand;
+            color: Theme.ink;
+            font-family: "Microsoft YaHei";
+            font-size: Theme.body-px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: pkg.pack;
+            color: Theme.ink;
+            font-family: "Microsoft YaHei";
+            font-size: Theme.body-px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            width: Theme.col-count;
+            text: pkg.count;
+            color: Theme.ink;
+            font-family: "Microsoft YaHei";
+            font-size: Theme.body-px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Text {
+            width: Theme.col-size;
+            text: pkg.size;
+            color: Theme.ink;
+            font-family: "Microsoft YaHei";
+            font-size: Theme.body-px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    // 右键 = 弹菜单；左键 = 选中；双击 = 打开所在文件夹
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                if (ev.button == PointerEventButton.right) {
+                    root.right-pressed();
+                } else if (ev.button == PointerEventButton.left) {
+                    root.picked();
+                }
+            }
+        }
+        double-clicked => { root.opened(); }
+    }
+}
+
+component BrandRowView inherits Rectangle {
+    in property <BrandItem> item;
+    callback toggled;
+
+    height: Theme.brand-h;
+    background: ta.has-hover ? Theme.accent-soft : Theme.paper;
+
+    Rectangle {
+        x: 6px;
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        border-width: 1px;
+        border-color: #6f6f6f;
+        border-radius: 2px;
+        background: Theme.paper;
+        Rectangle {
+            x: 3px;
+            y: 3px;
+            width: 6px;
+            height: 6px;
+            background: Theme.accent;
+            visible: root.item.checked;
+        }
+    }
+    Text {
+        x: 28px;
+        y: 0px;
+        width: parent.width - 34px;
+        height: parent.height;
+        text: root.item.label;
+        color: Theme.ink;
+        font-family: "Microsoft YaHei";
+        font-size: Theme.body-px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+// ============================================================ 右键菜单（独立无边框小窗）
+component MenuItem inherits Rectangle {
+    in property <string> label;
+    in property <int> index: 0;
+    callback picked(int);
+
+    height: 34px;
+    background: ta.has-hover ? Theme.accent-soft : Theme.paper;
+    Text {
+        x: 10px;
+        y: 0px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.label;
+        color: Theme.ink;
+        font-family: "Microsoft YaHei";
+        font-size: Theme.body-px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(root.index); }
+    }
+}
+
+export component ContextMenu inherits Window {
+    title: "serum-org-menu";
+    no-frame: true;
+    always-on-top: true;
+    width: 272px;
+    height: 170px;
+    background: Theme.paper;
+
+    in-out property <string> head;
+    callback pick(int);
+    callback dismiss();
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: Theme.paper;
+        border-width: 1px;
+        border-color: #9a9a9a;
+
+        VerticalLayout {
+            padding: 0px;
+            spacing: 1px;
+            Rectangle {
+                height: 26px;
+                background: Theme.panel;
+                Text {
+                    x: 8px;
+                    y: 0px;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text: root.head;
+                    color: #3a3a3a;
+                    font-family: "Microsoft YaHei";
+                    font-size: Theme.body-px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            MenuItem { index: 0; label: "打开包所在位置"; picked(i) => { root.pick(i); } }
+            MenuItem { index: 1; label: "复制包路径"; picked(i) => { root.pick(i); } }
+            Rectangle { height: 1px; background: Theme.line; }
+            MenuItem { index: 2; label: "只看这个包"; picked(i) => { root.pick(i); } }
+            MenuItem { index: 3; label: "只看这个厂牌"; picked(i) => { root.pick(i); } }
+        }
+    }
+
+    FocusScope {
+        key-pressed(ev) => {
+            if (ev.text == "\u{1b}") {
+                root.dismiss();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+// ============================================================ 目录设置
+component DlgLabel inherits Text {
+    height: 26px;
+    color: Theme.ink;
+    font-family: "Microsoft YaHei";
+    font-size: Theme.body-px;
+    vertical-alignment: center;
+    width: 100px;
+}
+
+export component SettingsWindow inherits Window {
+    title: "serum-org-settings";
+    width: 900px;
+    height: 420px;
+    background: Theme.paper;
+
+    in-out property <string> root-a;
+    in-out property <string> root-b;
+    in-out property <string> out;
+    in-out property <bool> dry-run: true;
+    in-out property <string> mode: "brand-pack";
+    callback save();
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: Theme.paper;
+
+        Text {
+            x: 18px;
+            y: 14px;
+            width: parent.width - 36px;
+            height: 26px;
+            text: "源目录 / 输出目录（可直接输入，也可粘贴）";
+            color: Theme.ink;
+            font-family: "Microsoft YaHei";
+            font-size: Theme.body-px;
+            vertical-alignment: center;
+        }
+
+        DlgLabel { x: 18px; y: 60px; text: "源目录 1"; }
+        Field { x: 126px; y: 56px; width: parent.width - 150px; text <=> root.root-a; hint: "例如 E:\\Sample Pack"; }
+        DlgLabel { x: 18px; y: 106px; text: "源目录 2"; }
+        Field { x: 126px; y: 102px; width: parent.width - 150px; text <=> root.root-b; hint: "可留空"; }
+        DlgLabel { x: 18px; y: 152px; text: "输出目录"; }
+        Field { x: 126px; y: 148px; width: parent.width - 150px; text <=> root.out; hint: "整理后放这里"; }
+
+        DlgLabel { x: 18px; y: 206px; text: "放置方式"; }
+        FlatButton {
+            x: 126px; y: 200px; width: 140px; height: 34px;
+            label: "厂牌/包名";
+            active: root.mode == "brand-pack";
+            clicked => { root.mode = "brand-pack"; }
+        }
+        FlatButton {
+            x: 274px; y: 200px; width: 140px; height: 34px;
+            label: "只按厂牌";
+            active: root.mode == "brand";
+            clicked => { root.mode = "brand"; }
+        }
+        FlatButton {
+            x: 422px; y: 200px; width: 140px; height: 34px;
+            label: "只按包名";
+            active: root.mode == "pack";
+            clicked => { root.mode = "pack"; }
+        }
+
+        CheckLine {
+            x: 126px; y: 250px; width: 320px;
+            label: "演练（只算计划不写盘）";
+            checked: root.dry-run;
+            toggled(v) => { root.dry-run = v; }
+        }
+
+        FlatButton {
+            x: parent.width - 220px; y: 250px; width: 186px; height: 40px;
+            label: "保存并关闭";
+            clicked => { root.save(); }
+        }
+    }
+}
+
+// ============================================================ 主窗口
+export component MainWindow inherits Window {
+    title: "Serum 音色整理";
+    width: 1600px;
+    height: 1000px;
+    background: Theme.paper;
+
+    in-out property <[PackRow]> packs;
+    in-out property <[BrandItem]> brands;
+    in-out property <int> selected-row: -1;
+    in-out property <string> sub-line: "就绪 · 点「扫描」开始";
+    in-out property <string> status-line: "就绪 · 点「扫描」开始";
+    in-out property <float> progress: 0.0;
+    in-out property <bool> include-other: false;
+    in-out property <bool> big-font: false;
+    in-out property <string> pack-query;
+    in-out property <string> brand-query;
+    in-out property <int> brand-total: 0;
+    in-out property <int> brand-picked: 0;
+
+    callback scan-clicked();
+    callback organize-clicked();
+    callback settings-clicked();
+    callback font-clicked();
+    callback other-toggled(bool);
+    callback all-brands-clicked();
+    callback no-brands-clicked();
+    callback brand-toggled(string);
+    callback pack-query-edited(string);
+    callback brand-query-edited(string);
+    callback pack-picked(int);
+    callback pack-opened(int);
+    callback pack-right-pressed(int);
+    callback dismiss-menu();
+
+    // 兜底：点空白处关闭右键菜单（声明在最底层，按钮/行会先吃到事件）
+    background-press := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                root.dismiss-menu();
+            }
+        }
+    }
+
+    // ---------------------------------------------------- 顶栏
+    Text {
+        x: 18px;
+        y: 4px;
+        width: 340px;
+        height: 38px;
+        text: "Serum 音色整理";
+        color: Theme.ink;
+        font-family: "Microsoft YaHei";
+        font-size: Theme.title-px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+    Text {
+        x: 18px;
+        y: 44px;
+        width: 320px;
+        height: 26px;
+        text: root.sub-line;
+        color: Theme.ink;
+        font-family: "Microsoft YaHei";
+        font-size: Theme.body-px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    FlatButton {
+        x: 350px; y: 16px; width: 96px;
+        label: "扫描";
+        clicked => { root.scan-clicked(); }
+    }
+    FlatButton {
+        x: 456px; y: 16px; width: 96px;
+        label: "整理";
+        clicked => { root.organize-clicked(); }
+    }
+    FlatButton {
+        x: 562px; y: 16px; width: 116px;
+        label: "目录设置";
+        clicked => { root.settings-clicked(); }
+    }
+    FlatButton {
+        x: 688px; y: 16px; width: 104px;
+        label: root.big-font ? "字体 中" : "字体 大";
+        clicked => { root.font-clicked(); }
+    }
+    CheckLine {
+        x: 806px; y: 20px; width: 196px;
+        label: "含 Serum1 / 其它";
+        checked: root.include-other;
+        toggled(v) => { root.other-toggled(v); }
+    }
+    Field {
+        x: 1010px; y: 18px;
+        width: (root.width - 1030px) < 220px ? 220px : (root.width - 1030px);
+        hint: "搜包名 / 厂牌（边打边筛）";
+        text <=> root.pack-query;
+        edited => { root.pack-query-edited(root.pack-query); }
+    }
+
+    // ---------------------------------------------------- 左：厂牌
+    Text {
+        x: 18px;
+        y: 80px;
+        width: 300px;
+        height: 26px;
+        text: "厂牌 " + root.brand-total + "（已选 " + root.brand-picked + "）";
+        color: Theme.ink;
+        font-family: "Microsoft YaHei";
+        font-size: Theme.head-px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+    FlatButton {
+        x: 152px; y: 78px; width: 78px; height: 28px;
+        label: "全选";
+        clicked => { root.all-brands-clicked(); }
+    }
+    FlatButton {
+        x: 238px; y: 78px; width: 78px; height: 28px;
+        label: "清空";
+        clicked => { root.no-brands-clicked(); }
+    }
+    Field {
+        x: 18px; y: 112px; width: 298px;
+        hint: "搜厂牌";
+        text <=> root.brand-query;
+        edited => { root.brand-query-edited(root.brand-query); }
+    }
+    Rectangle {
+        x: 18px;
+        y: 156px;
+        width: 298px;
+        height: root.height - 252px;
+        background: Theme.paper;
+        border-width: 1px;
+        border-color: Theme.line;
+        ListView {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            for b[i] in root.brands : BrandRowView {
+                item: b;
+                toggled => { root.brand-toggled(b.name); }
+            }
+        }
+    }
+
+    // ---------------------------------------------------- 右：包表格
+    Rectangle {
+        x: 330px;
+        y: 156px;
+        width: root.width - 348px;
+        height: 34px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        HorizontalLayout {
+            padding-left: Theme.row-pad-l;
+            padding-right: Theme.row-pad-r;
+            spacing: 0px;
+            Text {
+                width: Theme.col-kind; text: "类型"; color: Theme.ink;
+                font-family: "Microsoft YaHei"; font-size: Theme.head-px; font-weight: 700;
+                vertical-alignment: center;
+            }
+            Text {
+                width: Theme.col-brand; text: "厂牌"; color: Theme.ink;
+                font-family: "Microsoft YaHei"; font-size: Theme.head-px; font-weight: 700;
+                vertical-alignment: center;
+            }
+            Text {
+                horizontal-stretch: 1; text: "包名"; color: Theme.ink;
+                font-family: "Microsoft YaHei"; font-size: Theme.head-px; font-weight: 700;
+                vertical-alignment: center;
+            }
+            Text {
+                width: Theme.col-count; text: "预设"; color: Theme.ink;
+                font-family: "Microsoft YaHei"; font-size: Theme.head-px; font-weight: 700;
+                horizontal-alignment: right; vertical-alignment: center;
+            }
+            Text {
+                width: Theme.col-size; text: "大小"; color: Theme.ink;
+                font-family: "Microsoft YaHei"; font-size: Theme.head-px; font-weight: 700;
+                horizontal-alignment: right; vertical-alignment: center;
+            }
+        }
+    }
+    Rectangle {
+        x: 330px;
+        y: 190px;
+        width: root.width - 348px;
+        height: root.height - 286px;
+        background: Theme.paper;
+        border-width: 1px;
+        border-color: Theme.line;
+        ListView {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            for p[i] in root.packs : PackRowView {
+                pkg: p;
+                selected: i == root.selected-row;
+                picked => { root.pack-picked(i); }
+                opened => { root.pack-opened(i); }
+                right-pressed => { root.pack-right-pressed(i); }
+            }
+        }
+    }
+
+    // ---------------------------------------------------- 底部
+    Rectangle {
+        x: 330px;
+        y: root.height - 84px;
+        width: root.width - 348px;
+        height: 18px;
+        background: #e6e6e6;
+        border-width: 1px;
+        border-color: Theme.line;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            height: parent.height - 2px;
+            width: (parent.width - 2px) * root.progress;
+            background: Theme.accent;
+        }
+    }
+    Text {
+        x: 18px;
+        y: root.height - 56px;
+        width: root.width - 36px;
+        height: 34px;
+        text: root.status-line;
+        color: Theme.ink;
+        font-family: "Microsoft YaHei";
+        font-size: Theme.status-px;
+        font-weight: 700;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    FocusScope {
+        key-pressed(ev) => {
+            if (ev.text == "\u{1b}") {
+                root.dismiss-menu();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+// ============================================================ 字体取证用（只给 --fontprobe）
+export component FontProbe inherits Window {
+    title: "serum-org-fontprobe";
+    width: 600px;
+    height: 320px;
+    background: Theme.paper;
+
+    VerticalLayout {
+        padding: 0px;
+        spacing: 0px;
+        // 0..70：单笔横「一」，真字形只有 2~3 行有墨；豆腐块会有 10+ 行
+        Rectangle {
+            height: 70px;
+            background: Theme.paper;
+            Text {
+                x: 10px; y: 10px; text: "一";
+                font-family: "Microsoft YaHei"; font-size: 19px; color: Theme.ink;
+            }
+        }
+        // 70..140：复杂 CJK
+        Rectangle {
+            height: 70px;
+            background: Theme.paper;
+            Text {
+                x: 10px; y: 10px; text: "音";
+                font-family: "Microsoft YaHei"; font-size: 19px; color: Theme.ink;
+            }
+        }
+        // 140..210：中英混排 19px
+        Rectangle {
+            height: 70px;
+            background: Theme.paper;
+            Text {
+                x: 10px; y: 10px; text: "Serum 音色整理 12345";
+                font-family: "Microsoft YaHei"; font-size: 19px; color: Theme.ink;
+            }
+        }
+        // 210..280：28px 粗体标题
+        Rectangle {
+            height: 70px;
+            background: Theme.paper;
+            Text {
+                x: 10px; y: 10px; text: "音色整理";
+                font-family: "Microsoft YaHei"; font-size: 28px; font-weight: 700; color: Theme.ink;
+            }
+        }
+        // 280..320：23px 状态条
+        Rectangle {
+            height: 40px;
+            background: Theme.paper;
+            Text {
+                x: 10px; y: 4px; text: "12,264 个预设 · 已就绪";
+                font-family: "Microsoft YaHei"; font-size: 23px; font-weight: 700; color: Theme.ink;
+            }
+        }
+    }
+}

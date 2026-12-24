@@ -1,0 +1,75 @@
+[package]
+name = "serum-org"
+version = "2.2.0"
+edition = "2021"
+description = "Serum 预设扫描与整理：按厂牌 / 包名归类（纯 Rust，Slint 界面）"
+build = "build.rs"
+
+[lib]
+name = "serum_org"
+path = "src/lib.rs"
+
+[[bin]]
+name = "serum-org"
+path = "src/bin/cli.rs"
+
+# 主界面：Slint（winit 后端 + 软件渲染器）
+[[bin]]
+name = "serum-org-gui"
+path = "src/bin/slintui.rs"
+
+# 回滚 1：native-windows-gui 版（右键在这台机器上不工作，仅留档）
+[[bin]]
+name = "serum-org-gui-nwg"
+path = "src/bin/winui.rs"
+
+# 回滚 2：旧 egui/glow 版（文字发虚，仅留档）
+[[bin]]
+name = "serum-org-gui-legacy"
+path = "src/bin/gui.rs"
+
+# 新界面：GPUI 版（视觉对齐 gpui-kit）。需要 --features gpui 才会编译，
+# 默认构建（Docker GNU）完全不接触 GPUI 依赖。
+[[bin]]
+name = "serum-org-gui-gpui"
+path = "src/bin/gpuiui/main.rs"
+required-features = ["gpui"]
+
+[features]
+default = []
+gpui = ["dep:gpui", "dep:gpui_platform", "dep:gpui_kit"]
+
+[dependencies]
+aho-corasick = "1.1.3"
+slint = { version = "1", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-software"] }
+native-windows-gui = { version = "1", default-features = false, features = ["list-view", "menu", "notice", "high-dpi", "progress-bar", "status-bar", "cursor"] }
+jwalk = "0.8"
+rayon = "1.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts"] }
+egui_extras = { version = "0.29", default-features = false }
+# common-controls：Windows 原生文件选择框（default-features=false 会没有后端，
+# pick_folder 静默返回 None —— 「浏览」按钮点了没反应就是这个原因）
+rfd = { version = "0.15", default-features = false, features = ["common-controls-v6"] }
+# GPUI（Zed 的 UI 框架 crates.io 快照），仅在 --features gpui 时参与编译
+gpui = { package = "gpui-pre", version = "=0.3.12", optional = true }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", optional = true }
+gpui_kit = { package = "gpui-kit", path = "/gpui-kit/crates/kit", optional = true }
+
+# 路线 A 补丁：gpui-pre-windows 上游 build.rs 用 host cfg 门控 fxc shader 编译，
+# Linux 交叉构建时 shader 不生成（gpui-kit#3902）。补丁版改为嵌入预生成字节码
+# （fxc 一次性烘焙产物，见 vendor-gpui-pre-windows/shaders_bytes_pregen.rs）。
+[patch.crates-io]
+gpui-pre-windows = { path = "vendor-gpui-pre-windows" }
+
+[build-dependencies]
+slint-build = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
